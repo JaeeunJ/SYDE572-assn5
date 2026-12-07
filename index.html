@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SYDE 572 - Assignment 5</title>
+    <link rel="stylesheet" href="style.css">
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+
+<body>
+
+    <main class="report-container">
+
+        <header class="report-header">
+            <div>
+                <h1>Value Iteration & Q-Learning</h1>
+                <p class="subtitle">SYDE 572 Assignment 5</p>
+            </div>
+            <span class="badge">Charissa Jeong (20939112)</span>
+        </header>
+
+        <nav class="toc">
+            <div class="toc-title">Contents</div>
+            <div class="toc-grid">
+                <div class="toc-group">
+                    <div class="toc-group-title"><a href="#problem1">Problem 1: Value Iteration</a></div>
+                    <ul>
+                        <li><a href="#p1a">1(a) Gridworld Setup</a></li>
+                        <li><a href="#p1b-i">1(b)(i) Discount Factor (\(\gamma\))</a></li>
+                        <li><a href="#p1b-ii">1(b)(ii) Convergence at \(\gamma = 1\)</a></li>
+                        <li><a href="#p1c">1(c) Convergence Threshold (\(\delta\))</a></li>
+                        <li><a href="#p1d">1(d) Trapped Agent &amp; Bellman Proof</a></li>
+                        <li><a href="#p1e">1(e) Scaling &amp; Time Complexity</a></li>
+                    </ul>
+                </div>
+                <div class="toc-group">
+                    <div class="toc-group-title"><a href="#problem2">Problem 2: Q-Learning</a></div>
+                    <ul>
+                        <li><a href="#p2a">2(a) Value Iteration vs. Q-Learning (OpenAI Gym)</a></li>
+                        <li><a href="#p2b">2(b) Exploration Rate (\(\epsilon\))</a></li>
+                        <li><a href="#p2c">2(c) Learning Rate (\(\alpha\))</a></li>
+                        <li><a href="#p2d">2(d) Uniform vs. Softmax Exploration</a></li>
+                        <li><a href="#p2e">2(e) Annealing</a></li>
+                        <li><a href="#p2f">2(f) Trapped Agent in Q-Learning</a></li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+        
+        <section class="problem-section" id="problem1">
+            <h2>Problem 1: Value Iteration in simple_rl</h2>
+
+            <article class="subproblem" id="p1a">
+                <h3>1(a) Gridworld Environment Setup</h3>
+                <p>For the first part, a \(4 \times 4\) gridworld was set up using the value iteration visualizer with
+                    1-indexed coordinates. The agent starts in the bottom-left corner at \((1,1)\) with a wall directly
+                    above it at \((1,2)\), while the goal sits in the top-right at \((4,4)\) with lava right below it at
+                    \((4,3)\).</p>
+
+                <pre><code>python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]'</code></pre>
+
+                <figure>
+                    <img src="./media/1a.png" alt="4x4 GridWorld MDP for Problem 1a">
+                    <figcaption>Figure 1: \(4 \times 4\) GridWorld with start (blue triangle), wall (gray), goal
+                        (green), and lava (red).</figcaption>
+                </figure>
+            </article>
+
+            <article class="subproblem" id="p1b">
+                <h3>1(b) Effect of the Discount Factor (\(\gamma\))</h3>
+
+                <h4 id="p1b-i">(i) Varying \(\gamma \in \{0.9, 0.7, 0.1, 0.001\}\)</h4>
+                <p>Keeping \(\delta\) fixed at its default value, value iteration was run with four decreasing discount
+                    factors to see how much the agent cares about future rewards versus immediate step costs.</p>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Discount Factor (\(\gamma\))</th>
+                            <th>Observed Policy</th>
+                            <th>What Is Happening</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>\(0.9\)</td>
+                            <td>Takes the shortest safe path from \((1,1)\) to \((4,4)\) while avoiding the lava at
+                                \((4,3)\).</td>
+                            <td>Future rewards carry a lot of weight, so the \(+1.0\) goal value spreads cleanly across
+                                the whole grid.</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.7\)</td>
+                            <td>Still takes the shortest safe path to the goal, though cell values drop off faster the
+                                further they are from \((4,4)\).</td>
+                            <td>Future rewards are still strong enough to guide the agent from the start to the goal.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>\(0.1\)</td>
+                            <td>Only cells right next to the goal point toward it; further cells stop taking the
+                                shortest path and just avoid stepping into lava.</td>
+                            <td>Because rewards \(d\) steps away get multiplied by \(\gamma^d\), the goal signal
+                                shrinks below \(\delta\) before reaching the rest of the grid.</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.001\)</td>
+                            <td>Almost every cell outside the goal's immediate neighbors settles around the single-step
+                                cost (\(-0.1\)) with arbitrary policy arrows.</td>
+                            <td>The agent becomes completely short-sighted and only cares about the immediate step cost
+                                rather than planning ahead.</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p>Overall, \(\gamma\) controls how far ahead the agent looks when planning. Dropping \(\gamma\) makes
+                    value iteration finish faster because the updates shrink quickly, but it stops the goal reward from
+                    spreading across the grid, leaving the agent near-sighted and unable to find the shortest path from
+                    far away.</p>
+
+                <h4 id="p1b-ii">(ii) Convergence at \(\gamma = 1\)</h4>
+                <p>Running the visualizer with \(\gamma = 1\) still converges well before the 500-iteration cutoff
+                    (finishing in 0.95 iterations).</p>
+
+                <p>Even though value iteration is not guaranteed to converge in general when \(\gamma \ge 1\), it works
+                    here because this gridworld is an episodic MDP with absorbing terminal states (the goal and lava)
+                    and a \(-0.1\) step cost on every move. Wandering around forever would just pile up negative reward,
+                    so the optimal policy is guaranteed to hit a terminal state in a finite number of steps. Once the
+                    agent reaches a terminal state, it stops collecting rewards, which keeps every state's value finite
+                    and lets the Bellman updates settle down.</p>
+
+                <p>To make value iteration fail to converge at \(\gamma = 1\), all terminal states could be removed, or
+                    the agent could be completely walled off so it can never reach the goal or lava. Without a way to
+                    end the episode, the \(-0.1\) step cost would keep subtracting \(0.1\) from every state on each
+                    iteration forever until it hits the 500-iteration limit. Giving non-terminal states a positive step
+                    reward would cause the same issue in reverse, pushing values toward \(+\infty\).</p>
+            </article>
+
+            <article class="subproblem" id="p1c">
+                <h3>1(c) Effect of the Convergence Threshold (\(\delta\))</h3>
+                <p>Keeping \(\gamma\) constant at its default value (\(0.95\)), value iteration was run across five
+                    decreasing \(\delta\) values to see how the stopping threshold affects the number of iterations
+                    needed to converge.</p>
+
+                <pre><code>python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]' -d 1 --skip
+    python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]' -d 0.1 --skip
+    python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]' -d 0.01 --skip
+    python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]' -d 0.001 --skip
+    python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2)]' -gl '[(4,4)]' -ll '[(4,3)]' -d 0.0001 --skip</code></pre>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Delta (\(\delta\))</th>
+                            <th>Iterations to Converge</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>\(1\)</td>
+                            <td>0001</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.1\)</td>
+                            <td>0004</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.01\)</td>
+                            <td>0006</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.001\)</td>
+                            <td>0007</td>
+                        </tr>
+                        <tr>
+                            <td>\(0.0001\)</td>
+                            <td>0008</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p>As \(\delta\) gets smaller, the number of iterations needed to converge steadily increases.
+                    \(\delta\) acts as the stopping threshold for value iteration: after every sweep of the grid, the
+                    algorithm checks the biggest change in value across all states, and stops as soon as that change
+                    drops below \(\delta\).</p>
+
+                <p>When \(\delta\) is large (like \(1\)), the stopping condition is very loose, so the algorithm quits
+                    almost right away before the goal's reward has even finished spreading across the grid. Lowering
+                    \(\delta\) demands tighter precision, forcing value iteration to keep running extra rounds of
+                    updates until the state values barely move at all. Because each iteration shrinks the remaining
+                    error by roughly a factor of \(\gamma\), dropping \(\delta\) by a factor of \(10\) each time adds a
+                    fairly steady number of extra iterations rather than blowing up exponentially.</p>
+            </article>
+
+            <article class="subproblem" id="p1d">
+                <h3>1(d) Trapped Agent & Bellman Proof</h3>
+                <p>A \(4 \times 4\) gridworld was set up with the agent starting at \((1,1)\), the goal at \((4,4)\), no
+                    lava, and three walls immediately surrounding the start at \((1,2)\), \((2,1)\), and \((2,2)\). All
+                    other parameters were left at their defaults (\(\gamma = 0.95\), slip \(= 0.05\), step cost \(=
+                    -0.1\)).</p>
+
+                <pre><code>python examples/value_iteration_update_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2),(2,1),(2,2)]' -gl '[(4,4)]' -ll '[]' --skip</code></pre>
+
+                <figure>
+                    <img src="./media/1d.png" alt="4x4 GridWorld MDP with trapped agent for Problem 1d">
+                    <figcaption>Figure 2: \(4 \times 4\) GridWorld with the agent walled off at \((1,1)\) and the goal
+                        at \((4,4)\).</figcaption>
+                </figure>
+
+                <h4>(i) Values at Unreachable States</h4>
+                <p>No, the value function is not \(0\) at the states the agent cannot reach. Even though the agent is
+                    trapped at \((1,1)\) and can never visit the rest of the grid, every open cell on the other side of
+                    the walls still has a positive value (increasing as you get closer to the goal at \((4,4)\)).</p>
+
+                <p>This happens because value iteration is a model-based planning algorithm that sweeps through and
+                    updates every state in the state space on every iteration, regardless of where the agent actually
+                    starts. It does not simulate trajectories from \((1,1)\); instead, it computes the optimal value for
+                    each cell as if the agent were starting from that cell, so the \(+1.0\) goal reward still spreads
+                    backward across all the open cells on the other side of the walls.</p>
+
+                <h4>(ii) Convergence & Proof for the Initial State</h4>
+                <p>Yes, the initial state \((1,1)\) converges to \(-2.0\).</p>
+
+                <p>Because \((1,1)\) is completely boxed in by the grid edges and the walls at \((1,2)\) and \((2,1)\),
+                    no matter which action the agent chooses (and even if it slips perpendicularly), it bounces back
+                    into \((1,1)\) with probability \(1\) and receives the \(-0.1\) step reward.</p>
+
+                <p>Starting from \(V_0(1,1) = 0\) and applying the Bellman backup formula</p>
+
+                \[
+                V_k(s) = \max_{a} \sum_{s'} P(s' \mid s, a) \left[ R(s, a, s') + \gamma V_{k-1}(s') \right]
+                \]
+
+                <p>repeatedly to \(s = (1,1)\):</p>
+
+                \[
+                \begin{aligned}
+                V_1(1,1) &= -0.1 + 0.95(0) = -0.1 \\
+                V_2(1,1) &= -0.1 + 0.95(-0.1) = -0.1(1 + 0.95) \\
+                V_3(1,1) &= -0.1 + 0.95 V_2(1,1) = -0.1(1 + 0.95 + 0.95^2) \\
+                &\;\;\vdots \\
+                V_k(1,1) &= -0.1 \sum_{i=0}^{k-1} (0.95)^i
+                \end{aligned}
+                \]
+
+                <p>As \(k \to \infty\), this is a convergent geometric series with common ratio \(r = 0.95\) (since
+                    \(|0.95| \lt 1\)):</p>
+
+                \[
+                V^*(1,1) = \frac{-0.1}{1 - 0.95} = \frac{-0.1}{0.05} = -2.0
+                \]
+
+                <p>This matches the value shown at \((1,1)\) in the visualizer.</p>
+            </article>
+
+            <article class="subproblem" id="p1e">
+                <h3>1(e) Scaling & Time Complexity</h3>
+                <p>Value iteration was run with default parameters on five square gridworlds ranging from \(5 \times 5\)
+                    up to \(25 \times 25\) to measure how total runtime scales as the state space grows.</p>
+
+                <pre><code>python examples/value_iteration_update_viz_example.py -w 5 -H 5 --skip
+    python examples/value_iteration_update_viz_example.py -w 10 -H 10 --skip
+    python examples/value_iteration_update_viz_example.py -w 15 -H 15 --skip
+    python examples/value_iteration_update_viz_example.py -w 20 -H 20 --skip
+    python examples/value_iteration_update_viz_example.py -w 25 -H 25 --skip</code></pre>
+
+                <h4>(i) Number of States vs. Runtime</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Number of States (\(|S|\))</th>
+                            <th>Total Runtime (seconds)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>\(5 \times 5\)</td>
+                            <td>25</td>
+                            <td>0008</td>
+                        </tr>
+                        <tr>
+                            <td>\(10 \times 10\)</td>
+                            <td>100</td>
+                            <td>0013</td>
+                        </tr>
+                        <tr>
+                            <td>\(15 \times 15\)</td>
+                            <td>225</td>
+                            <td>0019</td>
+                        </tr>
+                        <tr>
+                            <td>\(20 \times 20\)</td>
+                            <td>400</td>
+                            <td>0029</td>
+                        </tr>
+                        <tr>
+                            <td>\(25 \times 25\)</td>
+                            <td>625</td>
+                            <td>0039</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p>As the grid dimensions grow, the total number of states grows quadratically (width times height), and
+                    the runtime climbs steeply alongside it. Going from a \(5 \times 5\) grid (25 states) to a \(25
+                    \times 25\) grid (625 states) increases the state count by 25 times, and the runtime jumps
+                    substantially because each sweep has many more cells to update and values have further to travel
+                    across the grid.</p>
+
+                <h4>(ii) Big-O Time Complexity of One Iteration</h4>
+                <p>In one iteration of value iteration, the algorithm updates the value of every state \(s \in S\) using
+                    the Bellman optimality backup:</p>
+
+                \[
+                V_k(s) = \max_{a \in A} \sum_{s' \in S} P(s' \mid s, a) \left[ R(s, a, s') + \gamma V_{k-1}(s') \right]
+                \]
+
+                <p>Breaking down the nested loops for a single sweep:</p>
+                <p>1. Outer loop: iterates over all \(|S|\) states to update each state's value.</p>
+                <p>2. Middle loop: for each state, evaluates all \(|A|\) available actions to find the maximum.</p>
+                <p>3. Inner loop: for each state-action pair, computes the expected value by summing over up to \(|S|\)
+                    possible next states \(s'\).</p>
+
+                <p>Multiplying these three nested operations together gives a worst-case time complexity of
+                    \(O(|S|^2 |A|)\) per iteration.</p>
+
+                <h4>(iii) Empirical Runtime vs. Theoretical Big-O</h4>
+                <p>The empirical runtimes in the table do not strictly match \(O(|S|^2 |A|)\) for two main reasons.</p>
+
+                <p>First, the Big-O derivation assumes a general MDP where any action from any state could potentially
+                    transition to all \(|S|\) other states. In a GridWorld, transitions are sparse: taking an action can
+                    only move the agent to a constant number of adjacent cells (at most the 4 neighbors or staying put),
+                    and the number of actions is fixed at \(|A| = 4\). Because the code only needs to evaluate those few
+                    reachable neighbors (or a fixed number of transition samples) rather than looping over every cell in
+                    the grid, a single iteration scales much closer to \(O(|S|)\) than \(O(|S|^2)\).</p>
+
+                <p>Second of all, the Big-O expression only describes one iteration, while the table measures total runtime
+                    until convergence. As the grid gets larger, it can also take more iterations for rewards to
+                    propagate across the grid before the max change drops below \(\delta\), meaning total runtime
+                    reflects (number of iterations) times (cost per iteration), along with normal Python and memory
+                    overhead.</p>
+            </article>
+        </section>
+
+        <section class="problem-section" id="problem2">
+            <h2>Problem 2: Q-Learning in simple_rl</h2>
+
+            <article class="subproblem" id="p2a">
+                <h3>2(a) Value Iteration vs. Q-Learning on OpenAI Gym Domains</h3>
+                <p>No, standard value iteration could not be run on domains like CartPole, MountainCar, or Atari games.
+                    Value iteration is a model-based planning algorithm, which means it needs full access to the exact
+                    transition probabilities \(P(s' \mid s, a)\) and the reward function \(R(s, a, s')\) up front so it
+                    can sweep through every single state in the state space.</p>
+
+                <p>In OpenAI Gym environments, the agent does not know the underlying physics or game rules ahead of
+                    time—it only sees observations (like raw pixels or continuous position and velocity numbers) and
+                    rewards as it interacts with the environment. On top of that, continuous state spaces (like CartPole
+                    and MountainCar) or high-dimensional pixel screens (like Atari) have an infinite or astronomically
+                    large number of states, making it impossible to loop over all states in a table like value iteration
+                    requires.</p>
+
+                <p>Q-learning gets around these issues because it is model-free and learns directly from experience.
+                    Instead of needing a map of the transition probabilities, it just takes actions, observes the next
+                    state and reward, and updates its \(Q(s, a)\) estimates on the fly through trial and error. It also
+                    learns action-values directly rather than state-values, so the agent can pick the best action simply
+                    by taking \(\arg\max_a Q(s, a)\) without needing a transition model to look one step ahead. And
+                    because Q-learning only updates the states it actually visits (and can be paired with function
+                    approximation like neural networks in Deep Q-Networks), it scales to huge or continuous state spaces
+                    where tabular value iteration breaks down.</p>
+            </article>
+
+            <article class="subproblem" id="p2b">
+                <h3>2(b) Effect of the Exploration Rate (\(\epsilon\))</h3>
+                <p>Leaving all other parameters at their defaults, Q-learning was compared against a random agent across
+                    three exploration rates: \(\epsilon \in \{0.01, 0.5, 0.99\}\).</p>
+
+                <pre><code>python examples/q_learning_viz_example.py -ep 0.01 -m agent
+    python examples/q_learning_viz_example.py -ep 0.5 -m agent
+    python examples/q_learning_viz_example.py -ep 0.99 -m agent</code></pre>
+
+                <figure>
+                    <img src="./media/2b_001.png" alt="Cumulative reward graph for epsilon = 0.01">
+                    <figcaption>Figure 3: Q-learning vs. random agent cumulative reward with \(\epsilon = 0.01\).
+                    </figcaption>
+                </figure>
+
+                <figure>
+                    <img src="./media/2b_05.png" alt="Cumulative reward graph for epsilon = 0.5">
+                    <figcaption>Figure 4: Q-learning vs. random agent cumulative reward with \(\epsilon = 0.5\).
+                    </figcaption>
+                </figure>
+
+                <figure>
+                    <img src="./media/2b_099.png" alt="Cumulative reward graph for epsilon = 0.99">
+                    <figcaption>Figure 5: Q-learning vs. random agent cumulative reward with \(\epsilon = 0.99\).
+                    </figcaption>
+                </figure>
+
+                <p>With \(\epsilon = 0.01\), the agent rarely takes random moves and heavily exploits the best path it
+                    has found so far, so once it discovers the goal it racks up cumulative reward much faster and pulls
+                    way ahead of the random agent. At \(\epsilon = 0.5\), the agent takes a random action half the time,
+                    so it still outperforms the random baseline, but its cumulative reward climbs more slowly because it
+                    keeps wandering off the optimal path (and occasionally into lava). At \(\epsilon = 0.99\), the agent
+                    acts almost completely randomly, so its cumulative reward curve sits right on top of the random
+                    agent's curve.</p>
+
+                <p>In the extreme cases, setting \(\epsilon = 1\) means the agent explores 100% of the time—it picks
+                    actions completely at random and behaves identically to the random agent, never using what it has
+                    learned to collect higher rewards. Setting \(\epsilon = 0\) means pure exploitation with zero
+                    exploration: the agent always picks whichever action currently has the highest Q-value. If it
+                    happens to stumble onto a suboptimal path (or if all actions start tied at \(0\)), it can get stuck
+                    repeating bad or mediocre actions and miss the optimal route to the goal altogether.</p>
+            </article>
+
+            <article class="subproblem" id="p2c">
+                <h3>2(c) Effect of the Learning Rate (\(\alpha\))</h3>
+                <p>Leaving all other parameters at their defaults, Q-learning was tested with three learning rates:
+                    \(\alpha \in \{0.01, 0.5, 0.99\}\).</p>
+
+                <pre><code>python examples/q_learning_viz_example.py -a 0.01 -m agent
+    python examples/q_learning_viz_example.py -a 0.5 -m agent
+    python examples/q_learning_viz_example.py -a 0.99 -m agent</code></pre>
+
+                <figure>
+                    <img src="./media/2c_001.png" alt="Cumulative reward graph for alpha = 0.01">
+                    <figcaption>Figure 6: Q-learning vs. random agent cumulative reward with \(\alpha = 0.01\).
+                    </figcaption>
+                </figure>
+
+                <figure>
+                    <img src="./media/2c_05.png" alt="Cumulative reward graph for alpha = 0.5">
+                    <figcaption>Figure 7: Q-learning vs. random agent cumulative reward with \(\alpha = 0.5\).
+                    </figcaption>
+                </figure>
+
+                <figure>
+                    <img src="./media/2c_099.png" alt="Cumulative reward graph for alpha = 0.99">
+                    <figcaption>Figure 8: Q-learning vs. random agent cumulative reward with \(\alpha = 0.99\).
+                    </figcaption>
+                </figure>
+
+                <p>The learning rate \(\alpha\) controls how aggressively the agent overwrites its old Q-values with new
+                    experience. With \(\alpha = 0.01\), updates are tiny, so even after the agent finds the goal it
+                    takes many episodes for that reward information to propagate back through the grid; as a result,
+                    cumulative reward climbs very slowly and barely pulls ahead of the random agent within 60 episodes.
+                </p>
+
+                <p>At \(\alpha = 0.5\), the agent balances keeping past knowledge with adapting to new rewards, allowing
+                    it to propagate the goal value quickly and build a strong lead over the random baseline. At
+                    \(\alpha = 0.99\), the agent almost completely replaces its previous Q-value on every single
+                    step—this lets it learn very fast early on, though in a stochastic gridworld with slipping (slip
+                    \(= 0.05\)), a single unlucky slip can heavily overwrite a good Q-value and add more variance to the
+                    curve.</p>
+            </article>
+
+            <article class="subproblem" id="p2d">
+                <h3>2(d) Exploration Schemes: Uniform vs. Softmax</h3>
+                <p>With all other parameters left at their defaults, Q-learning was compared using uniform
+                    (\(\epsilon\)-greedy) exploration versus softmax (Boltzmann) exploration.</p>
+
+                <pre><code>python examples/q_learning_viz_example.py -ex uniform -m agent
+    python examples/q_learning_viz_example.py -ex softmax -m agent</code></pre>
+
+                <figure>
+                    <img src="./media/2d_uniform.png" alt="Cumulative reward graph for uniform exploration">
+                    <figcaption>Figure 9: Q-learning vs. random agent cumulative reward with uniform exploration.
+                    </figcaption>
+                </figure>
+
+                <figure>
+                    <img src="./media/2d_softmax.png" alt="Cumulative reward graph for softmax exploration">
+                    <figcaption>Figure 10: Q-learning vs. random agent cumulative reward with softmax exploration.
+                    </figcaption>
+                </figure>
+
+                <p>Under uniform (\(\epsilon\)-greedy) exploration, the agent picks the highest-valued action most of
+                    the time (probability \(1 - \epsilon\)) and otherwise chooses completely at random among all actions
+                    with equal probability. Because every non-greedy action is treated equally during exploration, the
+                    agent can still randomly step into clearly bad actions (like heading toward lava) at the same rate
+                    as decent alternatives, though once it locks onto the goal it exploits that path consistently and
+                    achieves strong cumulative reward.</p>
+
+                <p>Under softmax exploration, action probabilities are weighted by their current Q-values using an
+                    exponential distribution (higher Q-values get higher selection probabilities, while bad actions get
+                    much lower ones). Early on, when most Q-values are close to \(0\) or negative step costs, softmax
+                    spreads probability almost evenly across all actions, so the agent spends more time exploring and
+                    may learn more slowly at first (or stay fairly exploratory if the temperature parameter is not
+                    decayed). Over time, as the Q-value gap between good and bad actions widens, it naturally avoids
+                    terrible moves like lava while still giving reasonably good alternative paths a chance.</p>
+            </article>
+
+            <article class="subproblem" id="p2e">
+                <h3>2(e) Effect of Annealing</h3>
+                <p>Annealing in Q-learning means gradually decaying the exploration rate (\(\epsilon\)) and/or learning
+                    rate (\(\alpha\)) over time as the agent gains more experience, rather than keeping them fixed for
+                    the entire run.</p>
+
+                <pre><code>python examples/q_learning_viz_example.py -m learning
+    python examples/q_learning_viz_example.py -an -m learning</code></pre>
+
+                <p>This helps learning because the agent needs different behavior at the start versus the end of
+                    training. Early on, the agent knows nothing about the grid, so exploring a lot and taking larger
+                    update steps helps it map out the environment and find the goal quickly. Once it has learned a solid
+                    path, keeping \(\epsilon\) high just causes it to keep taking unnecessary random detours (and
+                    occasionally wandering into lava). Annealing smoothly shifts the agent from exploring early on to
+                    exploiting what it has learned later, while also letting the Q-values settle down instead of
+                    bouncing around from noisy updates.</p>
+
+                <p>When toggling annealing in the visualizer, the difference shows up in how steady the agent becomes
+                    over time. Without annealing, even after the agent clearly knows how to reach the goal, it still
+                    periodically makes random off-path moves throughout the run. With annealing turned on (-an), the
+                    agent starts out wandering around just as much, then noticeably settles down and follows a cleaner,
+                    more consistent path straight to the goal in later episodes.</p>
+            </article>
+
+            <article class="subproblem" id="p2f">
+                <h3>2(f) Trapped Agent in Q-Learning</h3>
+                <p>Using the same trapped \(4 \times 4\) gridworld setup from Problem 1(d), the agent was placed at
+                    \((1,1)\) surrounded by walls at \((1,2)\), \((2,1)\), and \((2,2)\), with the goal at \((4,4)\) and
+                    no lava.</p>
+
+                <pre><code>python examples/q_learning_viz_example.py -w 4 -H 4 -il '(1,1)' -W '[(1,2),(2,1),(2,2)]' -gl '[(4,4)]' -ll '[]' -m agent</code></pre>
+
+                <figure>
+                    <img src="./media/2f_trapped.png" alt="Cumulative reward graph for trapped Q-learning agent">
+                    <figcaption>Figure 11: Q-learning vs. random agent cumulative reward when the agent is walled off at
+                        \((1,1)\).</figcaption>
+                </figure>
+
+                <p>In the cumulative reward graph, the Q-learning agent and the random agent produce the exact same
+                    curve, dropping steadily in a straight negative line. Because the agent is completely boxed in at
+                    \((1,1)\), every action (up, down, left, or right) just bounces it back into \((1,1)\) and applies
+                    the same negative step cost over and over until the episode hits its maximum step limit.</p>
+
+                <p>Unlike value iteration in Problem 1(d), which swept through the entire grid and still computed
+                    positive values for the unreachable cells near the goal, Q-learning is model-free and only updates
+                    states it actually visits. Since the agent can never leave \((1,1)\) and every action gives the
+                    exact same penalty and next state, there is no better policy for Q-learning to discover—all four
+                    actions at \((1,1)\) converge to the same negative Q-value, so the agent performs identically to a
+                    random agent and never improves.</p>
+            </article>
+        </section>
+
+    </main>
+
+</body>
+
+</html>
