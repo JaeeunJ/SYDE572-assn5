@@ -48,7 +48,7 @@
                 </div>
             </div>
         </nav>
-        
+
         <section class="problem-section" id="problem1">
             <h2>Problem 1: Value Iteration in simple_rl</h2>
 
@@ -122,7 +122,7 @@
 
                 <h4 id="p1b-ii">(ii) Convergence at \(\gamma = 1\)</h4>
                 <p>Running the visualizer with \(\gamma = 1\) still converges well before the 500-iteration cutoff
-                    (finishing in 0.95 iterations).</p>
+                    (finishing in 8 iterations).</p>
 
                 <p>Even though value iteration is not guaranteed to converge in general when \(\gamma \ge 1\), it works
                     here because this gridworld is an episodic MDP with absorbing terminal states (the goal and lava)
@@ -160,23 +160,23 @@
                     <tbody>
                         <tr>
                             <td>\(1\)</td>
-                            <td>0001</td>
+                            <td>1</td>
                         </tr>
                         <tr>
                             <td>\(0.1\)</td>
-                            <td>0004</td>
+                            <td>4</td>
                         </tr>
                         <tr>
                             <td>\(0.01\)</td>
-                            <td>0006</td>
+                            <td>6</td>
                         </tr>
                         <tr>
                             <td>\(0.001\)</td>
-                            <td>0007</td>
+                            <td>7</td>
                         </tr>
                         <tr>
                             <td>\(0.0001\)</td>
-                            <td>0008</td>
+                            <td>8</td>
                         </tr>
                     </tbody>
                 </table>
@@ -279,27 +279,27 @@
                         <tr>
                             <td>\(5 \times 5\)</td>
                             <td>25</td>
-                            <td>0008</td>
+                            <td>0.1134</td>
                         </tr>
                         <tr>
                             <td>\(10 \times 10\)</td>
                             <td>100</td>
-                            <td>0013</td>
+                            <td>0.6197</td>
                         </tr>
                         <tr>
                             <td>\(15 \times 15\)</td>
                             <td>225</td>
-                            <td>0019</td>
+                            <td>0.4901</td>
                         </tr>
                         <tr>
                             <td>\(20 \times 20\)</td>
                             <td>400</td>
-                            <td>0029</td>
+                            <td>2.7612</td>
                         </tr>
                         <tr>
                             <td>\(25 \times 25\)</td>
                             <td>625</td>
-                            <td>0039</td>
+                            <td>4.5824</td>
                         </tr>
                     </tbody>
                 </table>
@@ -399,13 +399,13 @@
                     </figcaption>
                 </figure>
 
-                <p>With \(\epsilon = 0.01\), the agent rarely takes random moves and heavily exploits the best path it
-                    has found so far, so once it discovers the goal it racks up cumulative reward much faster and pulls
-                    way ahead of the random agent. At \(\epsilon = 0.5\), the agent takes a random action half the time,
-                    so it still outperforms the random baseline, but its cumulative reward climbs more slowly because it
-                    keeps wandering off the optimal path (and occasionally into lava). At \(\epsilon = 0.99\), the agent
-                    acts almost completely randomly, so its cumulative reward curve sits right on top of the random
-                    agent's curve.</p>
+                <p>With \(\epsilon = 0.01\), the agent barely explores and mostly exploits whatever actions look best
+                    early on. On a \(10 \times 10\) grid over only 60 episodes, that low exploration rate makes it take
+                    longer to discover the goal, so it only modestly beats the random agent (ending around \(-470\) vs.
+                    \(-590\)). At \(\epsilon = 0.5\), the agent gets the best result of the three (ending around
+                    \(-350\)): exploring half the time lets it find the goal much sooner while still exploiting what it
+                    learns on the other half of its moves. At \(\epsilon = 0.99\), the agent acts almost completely
+                    randomly, so its cumulative reward curve sits right on top of the random agent's curve.</p>
 
                 <p>In the extreme cases, setting \(\epsilon = 1\) means the agent explores 100% of the time—it picks
                     actions completely at random and behaves identically to the random agent, never using what it has
@@ -443,17 +443,15 @@
                 </figure>
 
                 <p>The learning rate \(\alpha\) controls how aggressively the agent overwrites its old Q-values with new
-                    experience. With \(\alpha = 0.01\), updates are tiny, so even after the agent finds the goal it
-                    takes many episodes for that reward information to propagate back through the grid; as a result,
-                    cumulative reward climbs very slowly and barely pulls ahead of the random agent within 60 episodes.
-                </p>
+                    experience. With \(\alpha = 0.01\), updates are tiny, so reward information spreads back through the
+                    grid very slowly; over 60 episodes, the agent cannot adapt fast enough and actually finishes below
+                    the random agent (ending around \(-700\) vs. \(-580\)).</p>
 
-                <p>At \(\alpha = 0.5\), the agent balances keeping past knowledge with adapting to new rewards, allowing
-                    it to propagate the goal value quickly and build a strong lead over the random baseline. At
-                    \(\alpha = 0.99\), the agent almost completely replaces its previous Q-value on every single
-                    step—this lets it learn very fast early on, though in a stochastic gridworld with slipping (slip
-                    \(= 0.05\)), a single unlucky slip can heavily overwrite a good Q-value and add more variance to the
-                    curve.</p>
+                <p>At \(\alpha = 0.5\), the agent updates its Q-values much faster and pulls well ahead of the random
+                    baseline (ending around \(-360\)). At \(\alpha = 0.99\), the agent almost completely replaces its
+                    previous Q-value on every step, which propagates the goal reward across the grid the fastest and
+                    gives the strongest cumulative reward of the three in this 60-episode run (ending around \(-280\)),
+                    even though a high learning rate can make updates noisier when the agent slips.</p>
             </article>
 
             <article class="subproblem" id="p2d">
